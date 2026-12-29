@@ -27,7 +27,9 @@ Requires Go 1.26+. Single static binary (`CGO_ENABLED=0`), zero config.
 
 - **Live inline render** — headings, lists, code, quotes styled in place; the block under the cursor stays raw for editing
 - **Obsidian-style wikilinks** — `[[note]]` / `[[note|alias]]` with follow (Ctrl+]), back (Ctrl+B), autocomplete on `[[`, and broken-link highlighting
-- **Fuzzy note finder** — Ctrl+P over the vault
+- **File tree** — Ctrl+T; click a note to open it, click a folder to fold it
+- **Fuzzy note finder** — Ctrl+P over the vault, filters as you type
+- **Mouse** — wheel scrolls, click moves the cursor or follows a link, drag selects (hold Shift for the terminal's own selection)
 - **Zen mode** — Ctrl+E read-only; tables use full terminal width (no cell ellipsis)
 - **Selection & clipboard** — shift-select, Ctrl+W/X/V copy/cut/paste (OSC 52), bracketed paste
 - **Obsidian extras** — callouts (`> [!warning]`), `==highlight==`, typographic quotes (render-only)
@@ -51,7 +53,9 @@ mdit --version
 | Ctrl+P | Fuzzy note finder |
 | Ctrl+E | Toggle zen mode |
 | Ctrl+] | Follow wikilink under cursor |
-| Ctrl+B | Back (navigation history) |
+| Ctrl+T | File tree (again hides it) |
+| Alt+↑ / Alt+↓ | Previous / next file |
+| Alt+← / Alt+→ | Back / forward in history (also Ctrl+B for back) |
 | Ctrl+Z / Ctrl+Y | Undo / Redo |
 | Shift+Arrows | Extend selection |
 | Ctrl+A | Select all |

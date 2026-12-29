@@ -45,17 +45,23 @@ func overlayAt(bg, fg string, x, y int) string {
 
 // overlayCenter centers box over bg within a termW x termH screen.
 func overlayCenter(bg, box string, termW, termH int) string {
+	x, y := centerOrigin(box, termW, termH)
+	return overlayAt(bg, box, x, y)
+}
+
+// centerOrigin is the top-left cell of box when overlayCenter draws it.
+func centerOrigin(box string, termW, termH int) (x, y int) {
 	w := lipgloss.Width(box)
 	h := lipgloss.Height(box)
-	x := (termW - w) / 2
+	x = (termW - w) / 2
 	if x < 0 {
 		x = 0
 	}
-	y := (termH - h) / 2
+	y = (termH - h) / 2
 	if y < 0 {
 		y = 0
 	}
-	return overlayAt(bg, box, x, y)
+	return x, y
 }
 
 // dimContent strips colors from s and re-renders every line in the theme's Dim

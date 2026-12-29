@@ -59,6 +59,8 @@ func (a *App) refreshFinderItems() {
 	d.ShowDescription = hasSubdir
 	d.SetSpacing(0)
 	a.finder.SetDelegate(d)
+	a.finderItemRows = d.Height()
+	a.refreshSidebar()
 }
 
 func (a *App) resizeFinder() {
@@ -83,7 +85,9 @@ func (a *App) openFinder() {
 	if a.vault != nil {
 		_ = a.vault.Rescan()
 	}
+	a.finder.ResetFilter()
 	a.refreshFinderItems()
+	a.finder.Select(0)
 	a.resizeFinder()
 	// Remember where we came from so Esc / open can restore zen (or edit).
 	if a.mode == modeZen {
@@ -113,25 +117,22 @@ func (a *App) handleFinderKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		a.closeFinder()
 		return a, nil
 	case tea.KeyEnter:
-		// While filtering, let the list accept the filter first if needed.
-		if a.finder.FilterState() == list.Filtering {
-			var cmd tea.Cmd
-			a.finder, cmd = a.finder.Update(msg)
-			return a, cmd
+		a.applyFinderFilter()
+		return a.openFinderSelection()
+	case tea.KeyUp:
+		a.moveFinder(-1)
+		return a, nil
+	case tea.KeyDown:
+		a.moveFinder(1)
+		return a, nil
+	case tea.KeyRunes, tea.KeySpace, tea.KeyBackspace:
+		// Typing filters right away; '/' stays accepted out of habit.
+		if a.finder.FilterState() != list.Filtering {
+			a.finder.SetFilterState(list.Filtering)
 		}
-		item, ok := a.finder.SelectedItem().(noteItem)
-		if !ok {
+		if string(msg.Runes) == "/" {
 			return a, nil
 		}
-		ret := a.finderReturn
-		a.mode = modeEdit
-		m, cmd := a.requestOpen(item.path)
-		// Stay in zen after navigating when the finder was opened from zen,
-		// unless a dirty/conflict prompt took over.
-		if ret == modeZen && a.mode == modeEdit {
-			return a.enterZen()
-		}
-		return m, cmd
 	}
 
 	var cmd tea.Cmd
@@ -139,19 +140,32 @@ func (a *App) handleFinderKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return a, cmd
 }
 
+// openFinderSelection opens the selected note; navigation keeps zen on.
+func (a *App) openFinderSelection() (tea.Model, tea.Cmd) {
+	item, ok := a.finder.SelectedItem().(noteItem)
+	if !ok {
+		return a, nil
+	}
+	a.closeFinder()
+	return a.requestOpen(item.path)
+}
+
 // viewFinder draws the finder as a modal over the dimmed editor, so the note
 // being edited stays visible as context instead of vanishing.
 func (a *App) viewFinder() string {
+	bg := a.dimContent(a.viewMain(a.renderStatusBar()))
+	return overlayCenter(bg, a.finderBox(), a.width, a.height)
+}
+
+func (a *App) finderBox() string {
 	content := a.finder.View()
 	// P3: an empty vault gets a hint instead of a bare, blank list.
 	if len(a.finder.Items()) == 0 {
 		content += "\n" + a.theme.Dim.Render("No notes yet — save a note to populate the vault.")
 	}
-	box := lipgloss.NewStyle().
+	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(a.theme.MenuBorder.GetForeground()).
 		Padding(0, 1).
 		Render(content)
-	bg := a.dimContent(a.editor.View() + "\n" + a.renderStatusBar())
-	return overlayCenter(bg, box, a.width, a.height)
 }

@@ -9,7 +9,7 @@ import (
 
 // handleHelpKey closes the overlay on any key.
 func (a *App) handleHelpKey(tea.KeyMsg) (tea.Model, tea.Cmd) {
-	a.mode = modeEdit
+	a.mode = a.baseMode()
 	return a, nil
 }
 
@@ -40,6 +40,6 @@ func (a *App) viewHelp() string {
 		Padding(0, 2).
 		Render(b.String())
 
-	bg := a.dimContent(a.editor.View() + "\n" + a.renderStatusBar())
+	bg := a.dimContent(a.viewMain(a.renderStatusBar()))
 	return overlayCenter(bg, box, a.width, a.height)
 }

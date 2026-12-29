@@ -12,23 +12,27 @@ const (
 	promptConflictText = "File changed on disk: [o]verwrite / [r]eload / [c]ancel"
 )
 
+// promptText is the question of the current prompt with its options.
+func (a *App) promptText() string {
+	switch a.prompt {
+	case promptQuitDirty:
+		return promptQuitText
+	case promptSaveConflict:
+		return promptConflictText
+	case promptCreateNote:
+		return fmt.Sprintf("Create note %q? [c]reate / [Esc] cancel", a.pendingTarget)
+	}
+	return ""
+}
+
 // renderPrompt draws the confirmation bar in the alert style (high-contrast
 // background) so the mode change is unmistakable, highlighting the answer keys.
 func (a *App) renderPrompt() string {
-	msg := ""
-	switch a.prompt {
-	case promptQuitDirty:
-		msg = promptQuitText
-	case promptSaveConflict:
-		msg = promptConflictText
-	case promptCreateNote:
-		msg = fmt.Sprintf("Create note %q? [c]reate / [Esc] cancel", a.pendingTarget)
-	}
 	w := a.width
 	if w < 1 {
 		w = 1
 	}
-	msg = truncateCells(msg, w)
+	msg := truncateCells(a.promptText(), w)
 
 	// Style the letter inside each [x] with PromptKey; everything else with
 	// PromptBar. Rendered per-segment so the bar reads as one surface.
