@@ -55,6 +55,11 @@ type Model struct {
 	selAnchor doc.Position
 	register  string
 
+	// Mouse state: a held press, where it began, and the clicked caret cell.
+	dragging   bool
+	dragAnchor doc.Position
+	caret      clickCaret
+
 	// layout state, rebuilt by recompute.
 	result        mdparse.Result
 	blocks        []mdparse.Block
@@ -109,6 +114,8 @@ func (m *Model) SetDoc(d *doc.Document) {
 	m.goalCol = 0
 	m.scroll = 0
 	m.clearSelection()
+	m.dragging = false
+	m.caret = clickCaret{}
 	m.editing = false
 	m.active = nil
 	m.blocks = nil
@@ -218,6 +225,10 @@ func (m Model) View() string {
 				// the user can see which row they're on.
 				b.WriteString(m.renderLazyFocusRow(sr))
 			}
+			continue
+		}
+		if row, ok := m.selectedRow(sr); ok {
+			b.WriteString(row)
 			continue
 		}
 		b.WriteString(m.screenLine(sr))

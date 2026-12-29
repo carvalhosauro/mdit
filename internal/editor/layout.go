@@ -239,6 +239,9 @@ func (m Model) cursorLocation() (screenRow int, wr wrapRow, idxInRow int, cellCo
 	// row inside the rendered layout so the caret can track as the user arrows
 	// through the table/code block.
 	if cb < len(m.layouts) && !m.layouts[cb].raw {
+		if row, cell, ok := m.pinnedCaret(); ok {
+			return m.prefix[cb] + row, wrapRow{}, 0, cell
+		}
 		h := m.layouts[cb].height
 		if h < 1 {
 			h = 1
