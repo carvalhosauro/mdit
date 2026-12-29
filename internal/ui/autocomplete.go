@@ -125,8 +125,13 @@ func (a *App) acceptAutocomplete() (tea.Model, tea.Cmd) {
 // cursor — the popover originates from its trigger, and the total line count
 // stays exactly the terminal height (no layout jump).
 func (a *App) viewAutocomplete() string {
-	bg := a.editor.View() + "\n" + a.renderStatusBar()
 	popup := a.renderACPopup()
+	x, y := a.acOrigin(popup)
+	return overlayAt(a.viewMain(a.renderStatusBar()), popup, x, y)
+}
+
+// acOrigin is the top-left cell where the completion popup is drawn.
+func (a *App) acOrigin(popup string) (x, y int) {
 
 	row, col := a.editor.CursorViewportRowCol()
 	ph := lipgloss.Height(popup)
@@ -134,18 +139,35 @@ func (a *App) viewAutocomplete() string {
 	edH := a.height - 1
 
 	// Below the cursor line by default; flip above when there is no room.
-	y := row + 1
+	y = row + 1
 	if y+ph > edH && row-ph >= 0 {
 		y = row - ph
 	}
-	x := col
+	x = a.editorX() + col
 	if a.width > 0 && x+pw > a.width {
 		x = a.width - pw
 	}
 	if x < 0 {
 		x = 0
 	}
-	return overlayAt(bg, popup, x, y)
+	return x, y
+}
+
+const acMaxShow = 8
+
+// acStart is the index of the first completion shown.
+func (a *App) acStart() int { return max(0, a.acIndex-acMaxShow+1) }
+
+// acItemAt returns the completion drawn at a screen cell.
+func (a *App) acItemAt(x, y int) (int, bool) {
+	popup := a.renderACPopup()
+	ox, oy := a.acOrigin(popup)
+	row := y - oy - 2 // border and title
+	if x < ox || x >= ox+lipgloss.Width(popup) || row < 0 || row >= acMaxShow {
+		return 0, false
+	}
+	i := a.acStart() + row
+	return i, i < len(a.acItems)
 }
 
 func (a *App) renderACPopup() string {
@@ -156,12 +178,8 @@ func (a *App) renderACPopup() string {
 		b.WriteByte('\n')
 		b.WriteString(th.Dim.Render("no matches"))
 	} else {
-		const maxShow = 8
-		start := 0
-		if a.acIndex >= maxShow {
-			start = a.acIndex - maxShow + 1
-		}
-		end := start + maxShow
+		start := a.acStart()
+		end := start + acMaxShow
 		if end > len(a.acItems) {
 			end = len(a.acItems)
 		}

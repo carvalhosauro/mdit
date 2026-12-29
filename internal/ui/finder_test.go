@@ -33,19 +33,11 @@ func TestFinder_OpenFilterEnterEsc(t *testing.T) {
 			strings.Contains(s, "beta")
 	}, teatest.WithDuration(3*time.Second))
 
-	// Filter: '/' enters filter mode; Enter applies; then Enter opens.
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	// Typing filters at once; Enter opens the best match.
 	tm.Type("bet")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter}) // apply filter
+	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
 	teatest.WaitFor(t, tm.Output(), func(bts []byte) bool {
-		s := ansi.Strip(string(bts))
-		return strings.Contains(s, "beta") && !strings.Contains(s, "gamma")
-	}, teatest.WithDuration(3*time.Second))
-
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter}) // open selection
-	teatest.WaitFor(t, tm.Output(), func(bts []byte) bool {
-		s := ansi.Strip(string(bts))
-		return strings.Contains(s, "beta.md")
+		return strings.Contains(ansi.Strip(string(bts)), "beta.md")
 	}, teatest.WithDuration(3*time.Second))
 
 	// Esc from a fresh finder leaves editor intact.

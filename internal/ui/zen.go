@@ -47,6 +47,9 @@ func (a *App) layoutZenEditor() {
 }
 
 func (a *App) handleZenKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if b := findBinding(msg); b != nil && b.alt {
+		return b.run(a) // file and history navigation keeps zen on
+	}
 	switch msg.Type {
 	case tea.KeyCtrlE, tea.KeyEscape:
 		return a.exitZen()
@@ -60,12 +63,7 @@ func (a *App) handleZenKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		a.openFinder()
 		return a, nil
 	case tea.KeyCtrlB:
-		m, cmd := a.goBack()
-		// goBack lands in edit mode; keep reading immersion if history popped.
-		if a.mode == modeEdit {
-			return a.enterZen()
-		}
-		return m, cmd
+		return a.goBack()
 	case tea.KeyUp, tea.KeyDown, tea.KeyPgUp, tea.KeyPgDown, tea.KeyHome, tea.KeyEnd:
 		var cmd tea.Cmd
 		a.editor, cmd = a.editor.Update(msg)

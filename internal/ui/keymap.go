@@ -12,6 +12,7 @@ import tea "github.com/charmbracelet/bubbletea"
 // to the editor by handleEditKey's fallthrough.
 type keyBinding struct {
 	types    []tea.KeyType // keys that trigger this binding (empty = typed, editor-handled)
+	alt      bool          // the binding needs Alt held
 	hint     string        // display label in help, e.g. "^S"
 	desc     string        // help description
 	barLabel string        // short label for the status bar; non-empty ⇒ shown there
@@ -23,6 +24,12 @@ type keyBinding struct {
 var bindings = []keyBinding{
 	{types: []tea.KeyType{tea.KeyCtrlS}, hint: "^S", desc: "save", barLabel: "save", run: (*App).doSave},
 	{types: []tea.KeyType{tea.KeyCtrlP}, hint: "^P", desc: "find note", barLabel: "notes", run: (*App).cmdOpenFinder},
+	{types: []tea.KeyType{tea.KeyCtrlT}, hint: "^T", desc: "file tree (again hides it)", barLabel: "files", run: (*App).cmdSidebar},
+	{types: []tea.KeyType{tea.KeyUp}, alt: true, hint: "alt+↑", desc: "previous file", run: (*App).prevFile},
+	{types: []tea.KeyType{tea.KeyDown}, alt: true, hint: "alt+↓", desc: "next file", run: (*App).nextFile},
+	{types: []tea.KeyType{tea.KeyLeft}, alt: true, hint: "alt+←", desc: "back in history", run: (*App).goBack},
+	{types: []tea.KeyType{tea.KeyRight}, alt: true, hint: "alt+→", desc: "forward in history", run: (*App).goForward},
+	{hint: "mouse", desc: "wheel scrolls, click opens or moves, drag selects"},
 	{types: []tea.KeyType{tea.KeyCtrlE}, hint: "^E", desc: "zen mode", barLabel: "zen", run: (*App).enterZen},
 	{types: []tea.KeyType{tea.KeyCtrlB}, hint: "^B", desc: "back to previous note", run: (*App).goBack},
 	{types: []tea.KeyType{tea.KeyCtrlO, tea.KeyCtrlCloseBracket}, hint: "^O", desc: "follow [[wikilink]] or [link] under cursor"},
@@ -36,6 +43,21 @@ var bindings = []keyBinding{
 	{hint: "^Z / ^Y", desc: "undo / redo"},
 	{types: []tea.KeyType{tea.KeyCtrlG}, hint: "^G", desc: "this help", barLabel: "help", run: (*App).cmdHelp},
 	{types: []tea.KeyType{tea.KeyCtrlC, tea.KeyCtrlQ}, hint: "^C / ^Q", desc: "quit", run: (*App).doQuit},
+}
+
+// findBinding returns the App-level binding for msg, or nil.
+func findBinding(msg tea.KeyMsg) *keyBinding {
+	for i, b := range bindings {
+		if b.run == nil || (b.alt && !msg.Alt) {
+			continue
+		}
+		for _, t := range b.types {
+			if msg.Type == t {
+				return &bindings[i]
+			}
+		}
+	}
+	return nil
 }
 
 // barHints builds the status-bar hint string from the bindings that opt into it

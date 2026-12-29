@@ -28,6 +28,7 @@ const (
 	modeAutocomplete
 	modeZen
 	modeHelp
+	modeSidebar
 )
 
 type promptKind int
@@ -40,7 +41,10 @@ const (
 )
 
 // openNoteMsg requests opening a note path (after dirty prompts resolve).
-type openNoteMsg struct{ path string }
+type openNoteMsg struct {
+	path string
+	kind navKind
+}
 
 // statusFlashMsg expires a transient status message (or the zen bar). The id
 // guards against an old timer clearing a newer flash.
@@ -74,10 +78,15 @@ type App struct {
 
 	zenBarVisible bool // zen hint bar; auto-hides after zenBarDuration
 
-	history []string // navigation stack (paths); pushed on finder/follow open
+	history []string         // notes behind the current one, oldest first
+	forward []string         // notes left by going back
+	places  map[string]place // where the reader was in each note
+	side    sidebar
 
 	finder       list.Model
 	finderReturn mode // mode to restore when the finder closes (edit or zen)
+	// finderItemRows is the height of a finder row: 2 when folders are shown.
+	finderItemRows int
 
 	acItems  []string // autocomplete candidate names
 	acIndex  int
@@ -104,6 +113,8 @@ func NewApp(v *vault.Vault, initial *doc.Document, th theme.Theme) *App {
 		editor: ed,
 		mode:   modeEdit,
 		finder: newFinderList(nil, 40, 12),
+		places: map[string]place{},
+		side:   sidebar{open: map[string]bool{}},
 	}
 	a.refreshFinderItems()
 	return a
@@ -124,10 +135,11 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.width, a.height = msg.Width, msg.Height
 		a.layoutEditor()
 		a.resizeFinder()
+		a.selectRow(a.side.sel)
 		return a, nil
 
 	case openNoteMsg:
-		return a.doOpenNote(msg.path, true)
+		return a.navigate(msg.kind, msg.path)
 
 	case statusFlashMsg:
 		if msg.id == a.flashID {
@@ -144,8 +156,13 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.openAutocomplete()
 		return a, nil
 
+	case tea.MouseMsg:
+		return a.handleMouse(msg)
+
 	case tea.KeyMsg:
 		switch a.mode {
+		case modeSidebar:
+			return a.handleSidebarKey(msg)
 		case modePrompt:
 			return a.handlePromptKey(msg)
 		case modeFinder:
@@ -183,15 +200,8 @@ func (a *App) handleEditKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	// Dispatch from the single binding table (see keymap.go) so the keys the
 	// help overlay advertises are exactly the keys handled here.
-	for _, b := range bindings {
-		if b.run == nil {
-			continue
-		}
-		for _, t := range b.types {
-			if msg.Type == t {
-				return b.run(a)
-			}
-		}
+	if b := findBinding(msg); b != nil {
+		return b.run(a)
 	}
 
 	var cmd tea.Cmd
@@ -251,7 +261,7 @@ func (a *App) enterPrompt(kind promptKind, after tea.Cmd) {
 }
 
 func (a *App) clearPrompt() {
-	a.mode = modeEdit
+	a.mode = a.baseMode()
 	a.prompt = promptNone
 	a.afterPrompt = nil
 	a.pendingTarget = ""
@@ -260,7 +270,7 @@ func (a *App) clearPrompt() {
 // finishPrompt leaves prompt mode and runs afterPrompt if set.
 func (a *App) finishPrompt() (tea.Model, tea.Cmd) {
 	cmd := a.afterPrompt
-	a.mode = modeEdit
+	a.mode = a.baseMode()
 	a.prompt = promptNone
 	a.afterPrompt = nil
 	return a, cmd
@@ -344,7 +354,7 @@ func promptChar(msg tea.KeyMsg) rune {
 }
 
 func (a *App) layoutEditor() {
-	if a.mode == modeZen {
+	if a.editor.Zen() {
 		a.layoutZenEditor()
 		return
 	}
@@ -352,7 +362,7 @@ func (a *App) layoutEditor() {
 	if h < 1 {
 		h = 1
 	}
-	w := a.width
+	w := a.width - a.editorX()
 	if w < 1 {
 		w = 1
 	}
@@ -372,12 +382,7 @@ func (a *App) View() string {
 		return a.viewHelp()
 	}
 
-	ed := a.editor.View()
-	bar := a.renderBottom()
-	if ed == "" {
-		return bar
-	}
-	return ed + "\n" + bar
+	return a.viewMain(a.renderBottom())
 }
 
 func (a *App) renderBottom() string {
@@ -393,48 +398,6 @@ func (a *App) fileName() string {
 		return "untitled.md"
 	}
 	return filepath.Base(p)
-}
-
-// requestOpen opens path, prompting if the current doc is dirty.
-func (a *App) requestOpen(path string) (tea.Model, tea.Cmd) {
-	if a.editor.Doc().Dirty() {
-		p := path
-		a.enterPrompt(promptQuitDirty, func() tea.Msg { return openNoteMsg{path: p} })
-		return a, nil
-	}
-	return a.doOpenNote(path, true)
-}
-
-// doOpenNote loads path into the editor. If pushHistory is true and the current
-// path differs, the current path is pushed onto the navigation stack.
-func (a *App) doOpenNote(path string, pushHistory bool) (tea.Model, tea.Cmd) {
-	cur := a.editor.Doc().Path()
-	if pushHistory && cur != "" && cur != path {
-		a.history = append(a.history, cur)
-	}
-	d, err := doc.Load(path)
-	if err != nil {
-		a.mode = modeEdit
-		return a, a.flashErr(err.Error())
-	}
-	a.editor.SetDoc(d)
-	a.statusErr = ""
-	a.statusMsg = ""
-	a.mode = modeEdit
-	a.prompt = promptNone
-	a.afterPrompt = nil
-	a.acActive = false
-	a.layoutEditor()
-	return a, nil
-}
-
-func (a *App) goBack() (tea.Model, tea.Cmd) {
-	if len(a.history) == 0 {
-		return a, nil
-	}
-	path := a.history[len(a.history)-1]
-	a.history = a.history[:len(a.history)-1]
-	return a.doOpenNote(path, false)
 }
 
 func (a *App) handleFollowLink(target string) (tea.Model, tea.Cmd) {
@@ -490,6 +453,10 @@ func isSimpleNoteName(s string) bool {
 // vault: name resolution first (wikilink-style), then a path relative to the
 // current note's directory or the vault root.
 func (a *App) resolveVaultTarget(target string) (string, bool) {
+	// "note.md#section" opens the note; sections are not resolved.
+	if name, _, ok := strings.Cut(target, "#"); ok && name != "" {
+		target = name
+	}
 	if path, ok := a.vault.Resolve(target); ok {
 		return path, true
 	}
@@ -561,5 +528,6 @@ func (a *App) doCreateNote(target string) (tea.Model, tea.Cmd) {
 		a.refreshFinderItems()
 	}
 	a.clearPrompt()
-	return a.doOpenNote(path, true)
+	a.editor.SetZen(false) // a new note is for writing
+	return a.navigate(navOpen, path)
 }

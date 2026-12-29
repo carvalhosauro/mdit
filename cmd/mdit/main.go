@@ -37,6 +37,7 @@ func main() {
 	}
 
 	app := ui.NewApp(v, initial, theme.Default())
+	app.ShowSidebar()
 
 	// Panic guard: dump the buffer next to the open file, then re-panic.
 	// Bubble Tea restores the terminal on its own unwind path.
@@ -53,7 +54,7 @@ func main() {
 		}
 	}()
 
-	p := tea.NewProgram(app, tea.WithAltScreen())
+	p := tea.NewProgram(app, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	// Bracketed paste is enabled by default in bubbletea (S0b): pasted text
 	// arrives as a single KeyRunes{Paste:true} and is inserted literally.
 	if _, err := p.Run(); err != nil {
